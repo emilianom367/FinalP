@@ -9,9 +9,7 @@ from bomb_configs import *
 # import the phases
 from bomb_phases import *
 
-###########
 # functions
-###########
 # generates the bootup sequence on the LCD
 def bootup(n=0):
     # if we're not animating (or we're at the end of the bootup text)
@@ -173,9 +171,7 @@ def turn_off():
     for pin in button._rgb:
         pin.value = True
 
-######
 # MAIN
-######
 
 # initialize the LCD GUI
 window = Tk()
