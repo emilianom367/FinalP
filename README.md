@@ -2,7 +2,7 @@
 
 CSC 102 Defuse the Bomb Project
 Main program
-Team: Matthew,Aiden, Emiliano
+Team: Matthew, Aiden, Emiliano
 
 # import the configs
 from bomb_configs import *
