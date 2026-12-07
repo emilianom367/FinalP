@@ -118,4 +118,268 @@ class Game:
         ))
         self.root.after(50, self.update)
         self.briefing()
+    def action(self, text, command):
+        button = tk.Button(self.body, text=text, command=lambda: self.menu_action(command), padx=16, pady=5)
+        button.pack(pady=4)
+        return button
+
+    def menu_action(self, command):
+        self.sounds.play("beep")
+        command()
+
+    def briefing(self):
+        self.active = False
+        self.show_menu("mode", "Welcome to Defuse the Bomb!", "PRESS 1 OR 2 TO CHOOSE")
+        self.menu_card("1", "One player", "The game shows instructions and hints.",
+                       lambda: self.select_mode(False))
+        self.menu_card("2", "Two players", "One works the panel. The other uses the printed manual.",
+                       lambda: self.select_mode(True))
+
+    def show_menu(self, stage, title, prompt):
+        self.menu_stage = stage
+        self.waiting_for_start = True
+        self.menu_keys_down = self.panel_keys()
+        self.clear()
+        self.progress.configure(text=title)
+        self.menu_prompt.configure(text=prompt)
+        self.start_panel.pack(fill="x", before=self.scroll_area)
+
+    def menu_card(self, key, title, description, command):
+        card = tk.Button(
+            self.body, text=f"{key}  {title}\n{description}\nPress {key} to choose",
+            command=command, bg=PANEL, fg=TEXT, activebackground=BG,
+            activeforeground=TEXT, font=("TkDefaultFont", 11, "bold"),
+            wraplength=self.text_width, justify="left", anchor="w", padx=9, pady=4
+        )
+        card.pack(fill="x", padx=8, pady=3)
+
+    def select_mode(self, team):
+        self.sounds.play("beep")
+        self.team_mode = team
+        if team:
+            self.show_difficulty()
+        else:
+            self.guide()
+
+    def show_difficulty(self):
+        self.show_menu("difficulty", "Choose difficulty", "PRESS 1, 2, OR 3 TO BEGIN")
+        descriptions = (
+            ("Binary wire pattern", "Decimal wire code", "Hex wire code · one attempt")
+            if self.team_mode else tuple(description for _, description in LEVELS.values())
+        )
+        for index, ((level, (seconds, _)), description) in enumerate(
+            zip(LEVELS.items(), descriptions), start=1
+        ):
+            self.menu_card(str(index), level, f"{seconds // 60} min · {description}",
+                           lambda name=level: self.select_level(name))
+
+    @property
+    def guided(self):
+        return self.practice or not self.team_mode
+
+    def select_level(self, level):
+        self.sounds.play("beep")
+        self.level = level
+        self.restart()
+
+    def panel_keys(self):
+        if not self.hardware:
+            return set()
+        return {str(key) for key in config.component_keypad.pressed_keys}
+
+    def menu_key(self, key):
+        if self.menu_stage == "mode" and key in ("1", "2"):
+            self.select_mode(key == "2")
+        elif self.menu_stage == "guide" and key == "0":
+            self.sounds.play("beep")
+            self.show_difficulty()
+        elif self.menu_stage == "difficulty" and key in ("1", "2", "3"):
+            self.select_level(tuple(LEVELS)[int(key) - 1])
+
+    def guide(self):
+        self.show_menu("guide", "How to play · One player", "PRESS 0 WHEN READY")
+        for title, example in GUIDE:
+            self.label(title, 13, GREEN)
+            self.label(example, 11, TEXT)
+        self.label("To label your plugs, reach Wires in Practice. Pull one plug, see which card "
+                   "changes, reconnect it, and label it with that number. Use numbers over colors.",
+                   11, AMBER)
+        self.action("Practice without a timer", lambda: self.restart(practice=True))
+        self.action("Back to player selection", self.briefing)
+
+    def restart(self, practice=False):
+        self.waiting_for_start = False
+        self.start_panel.pack_forget()
+        self.practice = practice
+        self.phase = 0
+        self.completed = 0
+        self.wrong_answers = 0
+        self.submissions = [None] * len(MODULES)
+        self.remaining = LEVELS[self.level][0]
+        self.gauge.configure(maximum=self.remaining)
+        self.previous_seconds = None
+        self.show_time(self.remaining)
+        self.targets = (10, 6, 17) if practice else (
+            random.randrange(15), random.randrange(1, 16), random.randrange(1, 32)
+        )
+        self.bits = [0] * (len(WIRE_WEIGHTS) if self.phase == 2 else len(WEIGHTS))
+        self.keys_down = set()
+        self.button_down = False
+        self.show_intro()
+
+    def label(self, text, size, color=TEXT):
+        widget = tk.Label(self.body, text=text, font=("TkDefaultFont", size),
+                          bg=BG, fg=color, justify="center", wraplength=self.text_width)
+        widget.pack(pady=2)
+        return widget
+
+    def clear(self):
+        self.viewport.yview_moveto(0)
+        for item in self.body.winfo_children():
+            item.destroy()
+
+    def show_intro(self):
+        self.active = False
+        self.clear()
+        self.progress.configure(text="    /    ".join(
+            f"{index + 1} {name}" + (" ✓" if index < self.phase else " ◀" if index == self.phase else "")
+            for index, name in enumerate(MODULES)
+        ))
+        self.label("BEGIN THE FINAL PHASE" if self.phase == 2 else f"PHASE {self.phase + 1} BEGIN", 30, AMBER).pack_configure(pady=(12, 4))
+        self.label(TITLES[self.phase], 24)
+        if self.guided:
+            self.label(INTRO[self.phase], 16, MUTED)
+        if self.completed:
+            self.label(f"{MODULES[self.phase - 1]} solved", 14, GREEN)
+        self.label("Practice · unlimited time" if self.practice else "Timer paused during phase intro.", 12, MUTED)
+        self.root.after(2200, self.start_phase)
+
+    def start_phase(self):
+        self.clear()
+        self.entry = ""
+        self.bits = [0] * (len(WIRE_WEIGHTS) if self.phase == 2 else len(WEIGHTS))
+        if self.hardware:
+            self.keys_down = set(config.component_keypad.pressed_keys)
+            self.button_down = bool(config.component_button_state.value)
+            self.read_panel()
+        self.label(f"Phase {self.phase + 1} of 3  ·  {TITLES[self.phase]}", 17, GREEN)
+        target = self.targets[self.phase]
+        if self.phase == 0:
+            digits = tk.Frame(self.body, bg=BG)
+            digits.pack(pady=4)
+            for index, (bit, weight) in enumerate(zip(f"{target:04b}", WEIGHTS)):
+                tk.Label(digits, text=bit, width=3, bg=PANEL, fg=AMBER if bit == "1" else MUTED,
+                         font=("TkFixedFont", 22, "bold")).grid(row=0, column=index, padx=4)
+                if self.guided:
+                    tk.Label(digits, text=str(weight), bg=BG, fg=MUTED).grid(row=1, column=index)
+        elif self.phase == 1:
+            self.label(str(target), 26, AMBER)
+        else:
+            self.label(self.wire_prompt(target), 21, AMBER)
+        instructions = (
+            "Add the place values wherever you see a 1. Enter the total.\n"
+            "* erases a digit. # submits. Keyboard: Backspace and Enter.",
+            "Lift the covers and set the switches from left to right.\n"
+            "Up = 1, down = 0. Press the round button to submit.",
+            "Match each plug to its goal. When all five say OK, press the round button.",
+        )
+        instruction = instructions[self.phase]
+        if not self.hardware and self.phase in (1, 2):
+            instruction = (
+                "Click the four switches to set their positions. Up = 1, down = 0."
+                if self.phase == 1 else
+                "Click a wire to change it. Match all five goals."
+            ) + "\nPress Submit to check your answer."
+        if self.guided:
+            self.label(instruction, 13)
+
+        if self.practice:
+            example = PRACTICE[self.phase] if self.phase != 2 else (
+                "Unplug 1 and 5. Leave 2, 3 and 4 plugged in. Then submit."
+            )
+            self.label(example, 11, AMBER)
+            self.action("Practice menu", self.briefing)
+        self.answer = self.label("", 16)
+        self.feedback = self.label("", 13, RED)
+        hint = self.label("", 11, AMBER)
+        controls = tk.Frame(self.body, bg=BG)
+        controls.pack(pady=2)
+        self.diagram = None
+        if self.phase == 0:
+            for index, key in enumerate("123456789*0#"):
+                tk.Button(controls, text=key, width=5, command=lambda k=key: self.key(k)).grid(
+                    row=index // 6, column=index % 6, padx=3, pady=2
+                )
+        else:
+            self.diagram = PanelDiagram(controls, self.phase, WIRE_WEIGHTS if self.phase == 2 else WEIGHTS,
+                                        None if self.hardware else self.flip,
+                                        width=min(484, self.text_width), guided=self.guided)
+            self.diagram.pack()
+            if not self.hardware:
+                tk.Button(controls, text="Submit", command=self.submit).pack(pady=4)
+        if self.guided and not self.practice and self.phase != 2:
+            tk.Button(self.body, text="Need a hint?", command=lambda: self.menu_action(
+                lambda: hint.configure(text=HINTS[self.phase])
+            )).pack(pady=4)
+        self.refresh_input()
+        self.deadline = time.monotonic() + self.remaining
+        self.active = True
+
+    def wire_prompt(self, target):
+        bits = f"{target:05b}"
+        if not self.guided:
+            return {"Easy": bits, "Medium": str(target), "Hard": f"{target:X}"}[self.level]
+        unplug = ", ".join(str(i) for i, bit in enumerate(bits, 1) if bit == "1")
+        return f"Pull plugs {unplug} only"
+
+    def update_submit_light(self):
+        if self.hardware:
+            lit = self.active and self.phase in (1, 2) and int(time.monotonic() * 4) % 2 == 0
+            if self.submit_light != lit:
+                self.submit_light = lit
+                config.component_button_RGB[1].value = not lit
+
+    def read_panel(self):
+        if self.phase == 1:
+            self.bits = [int(pin.value) for pin in config.component_toggles]
+        elif self.phase == 2:
+            self.bits = [int(not pin.value) for pin in config.component_wires]
+
+    def refresh_input(self):
+        if self.phase == 0:
+            self.answer.configure(text=f"Your answer   {self.entry or '—'}")
+            return
+        bits = "".join(map(str, self.bits))
+        reading = f"Panel reads {bits}"
+        if self.guided:
+            reading += f"   ·   Decimal value {int(bits, 2)}"
+        self.answer.configure(text=reading)
+        goal = None
+        if self.phase == 2 and self.guided:
+            goal = [int(bit) for bit in f"{self.targets[2]:05b}"]
+            matches = sum(actual == wanted for actual, wanted in zip(self.bits, goal))
+            self.answer.configure(text=f"{matches} of 5 wires match", fg=GREEN if matches == 5 else AMBER)
+        self.diagram.draw(self.bits, goal)
+
+    def flip(self, index):
+        if self.active and not self.hardware and self.phase in (1, 2):
+            self.bits[index] = 1 - self.bits[index]
+            self.sounds.play("beep")
+            self.refresh_input()
+
+    def key(self, key):
+        if not self.active or self.phase != 0:
+            return
+        if key == "#":
+            self.submit()
+            return
+        if key == "*":
+            self.entry = self.entry[:-1]
+        elif key in "0123456789" and len(self.entry) < 2:
+            self.entry += key
+        else:
+            return
+        self.sounds.play("beep")
+        self.refresh_input()
+
         
