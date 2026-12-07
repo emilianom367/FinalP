@@ -381,5 +381,185 @@ class Game:
             return
         self.sounds.play("beep")
         self.refresh_input()
+    def keyboard(self, event):
+        if self.waiting_for_start and event.char in ("0", "1", "2", "3"):
+            self.menu_key(event.char)
+            return "break"
+        if event.keysym in ("Return", "KP_Enter"):
+            if self.active and (self.phase == 0 or not self.hardware):
+                self.submit()
+        elif event.keysym == "BackSpace":
+            self.key("*")
+        elif event.char and event.char in "0123456789*#":
+            self.key(event.char)
+
+    def submit(self):
+        if not self.active:
+            return
+        self.sounds.play("beep")
+        if not self.practice:
+            self.remaining = max(0, self.deadline - time.monotonic())
+            if self.remaining == 0:
+                self.finish(False)
+                return
+        if self.phase == 0:
+            if not self.entry:
+                self.feedback.configure(text="Enter an answer first." if self.guided else "No input")
+                return
+            value = int(self.entry)
+        else:
+            if self.hardware:
+                self.read_panel()
+            value = int("".join(map(str, self.bits)), 2)
+
+        self.submissions[self.phase] = value
+        if value == self.targets[self.phase]:
+            self.completed += 1
+            if self.phase == 2:
+                self.finish(True)
+            else:
+                self.phase += 1
+                self.show_intro()
+        elif self.practice:
+            self.wrong_answers += 1
+            self.entry = ""
+            self.refresh_input()
+            self.feedback.configure(text="Try again. Follow the example above.")
+        elif self.phase == 2 and self.level == "Hard":
+            self.wrong_answers += 1
+            self.finish(False, "Incorrect wire combination.")
+        else:
+            self.wrong_answers += 1
+            self.deadline -= 10
+            self.entry = ""
+            self.refresh_input()
+            retry_tip = (
+                "Enter the sum of the lit weights.", "Check the live decimal value.",
+                "Reconnect any wire that should stay plugged in, then retry."
+            )[self.phase]
+            self.feedback.configure(text=f"10 seconds lost. {retry_tip}" if self.guided
+                                    else "Incorrect · 10 seconds lost")
+            self.update_clock()
+
+    def finish(self, won, reason="Time ran out."):
+        self.active = False
+        if not won:
+            self.sounds.play("explosion")
+        if won:
+            self.show_results(True, reason)
+            return
+        self.clear()
+        self.show_time(math.ceil(self.remaining))
+        self.progress.configure(text="MISSION FAILED")
+        draw_explosion(self.body, min(480, self.text_width), lambda: self.show_results(False, reason))
+
+    def show_results(self, won, reason):
+        self.clear()
+        final_seconds = math.ceil(self.remaining)
+        self.show_time(final_seconds)
+        self.progress.configure(text="PRACTICE RESULTS" if self.practice else "MISSION RESULTS")
+        draw_signal(self.body, GREEN if won else RED)
+        title = "PRACTICE COMPLETE" if self.practice else "DEFUSED" if won else "GAME OVER"
+        self.label(title, 34, GREEN if won else RED)
+        self.label("All three puzzles solved." if won else reason, 18)
+        self.label(f"Puzzles solved: {self.completed}/3   ·   Wrong submissions: {self.wrong_answers}",
+                   13, MUTED)
+        if not self.practice:
+            minutes, seconds = divmod(final_seconds, 60)
+            self.label(f"Time remaining: {minutes:02d}:{seconds:02d}", 13, MUTED)
+        self.show_answer_review()
+        if self.hardware:
+            self.label("Reconnect all five wires before playing again.", 12, AMBER)
+        self.retry = self.action("Back to welcome", self.briefing)
+
+    def show_answer_review(self):
+        formats = (str, lambda value: f"{value:04b}", lambda value: f"{value:05b}")
+        prompts = (f"{self.targets[0]:04b}", str(self.targets[1]), self.wire_prompt(self.targets[2]))
+        for index, (module, target, submitted) in enumerate(zip(MODULES, self.targets, self.submissions)):
+            format_value = formats[index]
+            if submitted is None:
+                answer = "No answer submitted"
+            else:
+                answer = f"You entered {format_value(submitted)}"
+            color = GREEN if submitted == target else MUTED
+            self.label(f"{module}   {prompts[index]} → {format_value(target)}   ·   {answer}", 12, color)
+
+    def show_time(self, seconds):
+        mins, secs = divmod(seconds, 60)
+        text = f"{mins:02d}:{secs:02d}"
+        self.clock.configure(text="PRACTICE" if self.practice else text,
+                             fg=AMBER if self.practice else RED if seconds <= 10 else GREEN)
+        self.gauge.configure(value=0 if self.practice else seconds)
+        ttk.Style(self.root).configure(
+            "Mission.Horizontal.TProgressbar", background=RED if seconds <= 10 else GREEN
+        )
+        if self.hardware and self.previous_seconds != seconds:
+            if self.practice:
+                config.component_7seg.fill(0)
+            else:
+                config.component_7seg.print(text)
+        self.previous_seconds = seconds
+
+    def update_clock(self):
+        self.remaining = max(0, self.deadline - time.monotonic())
+        seconds = math.ceil(self.remaining)
+        if self.previous_seconds != seconds:
+            self.show_time(seconds)
+            if seconds > 0:
+                self.sounds.play("tick")
+        if seconds == 0:
+            self.finish(False)
+
+    def update(self):
+        if self.waiting_for_start and self.hardware:
+            pressed = self.panel_keys()
+            new = pressed - self.menu_keys_down
+            self.menu_keys_down = pressed
+            if len(new) == 1:
+                self.menu_key(new.pop())
+        if self.active and not self.practice:
+            self.update_clock()
+        if self.active and self.hardware:
+            if self.phase == 0:
+                pressed = set(config.component_keypad.pressed_keys)
+                new = pressed - self.keys_down
+                self.keys_down = pressed
+                if len(new) == 1:
+                    self.key(str(new.pop()))
+            else:
+                before = self.bits
+                self.read_panel()
+                if before != self.bits:
+                    for old, new in zip(before, self.bits):
+                        if old != new:
+                            self.sounds.play("beep")
+                    self.refresh_input()
+                pressed = bool(config.component_button_state.value)
+                if pressed and not self.button_down:
+                    self.submit()
+                self.button_down = pressed
+        self.update_submit_light()
+        self.root.after(50, self.update)
+
+    def close(self):
+        if self.hardware:
+            config.component_button_RGB[1].value = True
+            config.component_7seg.fill(0)
+        self.root.destroy()
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    mode = parser.add_mutually_exclusive_group()
+    mode.add_argument("--desktop", action="store_true", help="play with on-screen controls")
+    mode.add_argument("--pi", action="store_true", help="use the Raspberry Pi panel")
+    parser.parse_args()
+    root = tk.Tk()
+    Game(root)
+    root.mainloop()
+
+
+if __name__ == "__main__":
+    main()
 
         
