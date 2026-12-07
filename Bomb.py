@@ -56,3 +56,66 @@ INTRO = (
     "Set the four switches to the binary value.",
     "Match the goal shown for each numbered plug.",
 )
+class Game:
+    def __init__(self, root):
+        self.root = root
+        self.root.title("Defuse the Bomb! · Team Gourd")
+        self.root.configure(bg=BG)
+        width = min(800, self.root.winfo_screenwidth())
+        height = min(590, max(240, self.root.winfo_screenheight() - 48))
+        self.root.geometry(f"{width}x{height}")
+        self.root.bind("<F11>", lambda event: root.attributes("-fullscreen", not root.attributes("-fullscreen")))
+        self.root.bind("<Escape>", lambda event: root.attributes("-fullscreen", False))
+        self.text_width = min(570, max(220, width - 54))
+        self.level = "Easy"
+        self.team_mode = False
+        self.submit_light = False
+        self.root.bind("<Key>", self.keyboard)
+        self.root.protocol("WM_DELETE_WINDOW", self.close)
+        self.sounds = Sounds(config.SOUND)
+        self.hardware = config.RPi
+        if self.hardware:
+            self.root.attributes("-fullscreen", True)
+        self.phase = 0
+        self.active = False
+        self.practice = False
+        toolbar = tk.Frame(root, bg=PANEL)
+        toolbar.pack(fill="x")
+        self.clock = tk.Label(toolbar, font=("TkFixedFont", 15, "bold"), bg=PANEL, fg=GREEN)
+        self.clock.pack(side="left", padx=8)
+        self.progress = tk.Label(root, bg=BG, fg=AMBER, font=("TkFixedFont", 10), pady=2)
+        self.progress.pack(fill="x")
+        theme = ttk.Style(root)
+        theme.configure("Mission.Horizontal.TProgressbar", troughcolor=PANEL,
+                        background=GREEN, borderwidth=0)
+        self.gauge = ttk.Progressbar(root, maximum=config.COUNTDOWN, style="Mission.Horizontal.TProgressbar")
+        self.gauge.pack(fill="x", padx=8, pady=2)
+        self.start_panel = tk.Frame(root, bg=PANEL)
+        self.start_panel.pack(fill="x")
+        self.menu_prompt = tk.Label(self.start_panel, bg=PANEL, fg=AMBER,
+                                    font=("TkDefaultFont", 15, "bold"))
+        self.menu_prompt.pack(pady=4)
+        area = tk.Frame(root, bg=BG)
+        area.pack(expand=True, fill="both")
+        self.scroll_area = area
+        self.viewport = tk.Canvas(area, bg=BG, highlightthickness=0)
+        scroll = ttk.Scrollbar(area, orient="vertical", command=self.viewport.yview)
+        scroll.pack(side="right", fill="y")
+        self.viewport.pack(side="left", expand=True, fill="both")
+        self.viewport.configure(yscrollcommand=scroll.set)
+        self.body = tk.Frame(self.viewport, bg=BG)
+        self.body_window = self.viewport.create_window(0, 0, window=self.body, anchor="nw")
+        self.viewport.bind("<Configure>", lambda event: self.viewport.itemconfigure(
+            self.body_window, width=event.width
+        ))
+        self.body.bind("<Configure>", lambda event: self.viewport.configure(
+            scrollregion=self.viewport.bbox("all")
+        ))
+        for key, direction in (("<Up>", -1), ("<Down>", 1), ("<Button-4>", -1), ("<Button-5>", 1)):
+            root.bind(key, lambda event, steps=direction: self.viewport.yview_scroll(steps, "units"))
+        root.bind("<MouseWheel>", lambda event: self.viewport.yview_scroll(
+            -1 if event.delta > 0 else 1, "units"
+        ))
+        self.root.after(50, self.update)
+        self.briefing()
+        
