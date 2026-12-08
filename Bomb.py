@@ -56,6 +56,8 @@ INTRO = (
     "Set the four switches to the binary value.",
     "Match the goal shown for each numbered plug.",
 )
+
+
 class Game:
     def __init__(self, root):
         self.root = root
@@ -118,6 +120,7 @@ class Game:
         ))
         self.root.after(50, self.update)
         self.briefing()
+
     def action(self, text, command):
         button = tk.Button(self.body, text=text, command=lambda: self.menu_action(command), padx=16, pady=5)
         button.pack(pady=4)
@@ -381,6 +384,7 @@ class Game:
             return
         self.sounds.play("beep")
         self.refresh_input()
+
     def keyboard(self, event):
         if self.waiting_for_start and event.char in ("0", "1", "2", "3"):
             self.menu_key(event.char)
@@ -561,5 +565,7 @@ def main():
 
 if __name__ == "__main__":
     main()
+
+
 
         
