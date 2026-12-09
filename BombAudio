@@ -28,6 +28,7 @@ class Sounds:
             print("Using system audio player:", error, file=sys.stderr)
             self.player = next((name for name in ("pw-play", "paplay", "aplay", "afplay")
                                 if shutil.which(name)), None)
+
     def play(self, name):
         if not self.enabled:
             return
@@ -49,3 +50,4 @@ class Sounds:
                 )
             except OSError as error:
                 print("Audio playback failed:", error, file=sys.stderr)
+
