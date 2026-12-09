@@ -28,4 +28,24 @@ class Sounds:
             print("Using system audio player:", error, file=sys.stderr)
             self.player = next((name for name in ("pw-play", "paplay", "aplay", "afplay")
                                 if shutil.which(name)), None)
-
+    def play(self, name):
+        if not self.enabled:
+            return
+        if self.mixer:
+            if name == "explosion":
+                self.mixer.stop()
+            channel = {"tick": 0, "beep": 1, "explosion": 2}[name]
+            self.mixer.Channel(channel).play(self.clips[name])
+            return
+        if self.player:
+            for cue, process in list(self.processes.items()):
+                if process.poll() is not None:
+                    del self.processes[cue]
+                elif name == "explosion" or name == cue:
+                    process.terminate()
+            try:
+                self.processes[name] = subprocess.Popen(
+                    [self.player, str(EFFECTS / (name + ".wav"))]
+                )
+            except OSError as error:
+                print("Audio playback failed:", error, file=sys.stderr)
