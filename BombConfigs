@@ -33,4 +33,27 @@ if (RPi):
 # keypad
 # 8 pins: 10, 9, 11, 5, 6, 13, 19, NA
 #         -----------KEYPAD----------
+if (RPi):
+    # the pins
+    keypad_cols = [DigitalInOut(i) for i in (board.D10, board.D9, board.D11)]
+    keypad_rows = [DigitalInOut(i) for i in (board.D5, board.D6, board.D13, board.D19)]
+    # the keys
+    keypad_keys = ((1, 2, 3), (4, 5, 6), (7, 8, 9), ("*", 0, "#"))
 
+    component_keypad = Matrix_Keypad(keypad_rows, keypad_cols, keypad_keys)
+
+# jumper wires
+# 10 pins: 14, 15, 18, 23, 24, 3V3, 3V3, 3V3, 3V3, 3V3
+#          -------JUMP1------  ---------JUMP2---------
+# the jumper wire pins
+if (RPi):
+    # the pins
+    component_wires = [DigitalInOut(i) for i in (board.D14, board.D15, board.D18, board.D23, board.D24)]
+    for pin in component_wires:
+        # pins are input and pulled down
+        pin.direction = Direction.INPUT
+        pin.pull = Pull.DOWN
+
+# pushbutton
+# 6 pins: 4, 17, 27, 22, 3V3, 3V3
+#         -BUT1- -BUT2-  --BUT3--
