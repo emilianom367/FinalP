@@ -1,1 +1,14 @@
+"""Draw the game panel with Tk so the launcher needs no image assets."""
+
+from math import cos, sin, tau
+import tkinter as tk
+
+BACKGROUND = "#101820"
+SURFACE = "#192937"
+EDGE = "#365166"
+TEXT = "#f0f5fa"
+MUTED = "#b7cadb"
+GREEN = "#7cf6be"
+AMBER = "#ffcc72"
+CABLE_COLORS = ("#68caf5", "#ffcc72", "#d8aaff", "#7cf6be", "#f197b2")
 
