@@ -12,6 +12,7 @@ GREEN = "#7cf6be"
 AMBER = "#ffcc72"
 CABLE_COLORS = ("#68caf5", "#ffcc72", "#d8aaff", "#7cf6be", "#f197b2")
 
+
 def draw_signal(parent, color):
     canvas = tk.Canvas(parent, width=320, height=36, bg=BACKGROUND, highlightthickness=0)
     canvas.pack(pady=4)
@@ -48,6 +49,8 @@ def draw_explosion(parent, width, on_done):
             canvas.after(350, on_done)
 
     frame(0)
+
+
 class PanelDiagram(tk.Canvas):
     def __init__(self, parent, phase, weights, on_change, width=484, guided=True):
         super().__init__(parent, width=width, height=112, bg=BACKGROUND, highlightthickness=0)
@@ -107,3 +110,4 @@ class PanelDiagram(tk.Canvas):
         self.create_line(x - 32, 65, x - 32, 36, end, 36, end, 65,
                          fill=color, width=4, joinstyle="round", tags=tag)
         return "UNPLUGGED" if bit else "PLUGGED"
+
