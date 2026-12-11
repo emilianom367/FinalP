@@ -12,3 +12,39 @@ GREEN = "#7cf6be"
 AMBER = "#ffcc72"
 CABLE_COLORS = ("#68caf5", "#ffcc72", "#d8aaff", "#7cf6be", "#f197b2")
 
+def draw_signal(parent, color):
+    canvas = tk.Canvas(parent, width=320, height=36, bg=BACKGROUND, highlightthickness=0)
+    canvas.pack(pady=4)
+    canvas.create_line(10, 18, 310, 18, fill=EDGE, width=2)
+    for x in (15, 305):
+        canvas.create_oval(x - 4, 14, x + 4, 22, fill=color, outline="")
+    canvas.create_line(75, 18, 132, 18, 142, 11, 152, 27, 163, 4, 175, 30,
+                       186, 18, 245, 18, fill=color, width=2)
+    return canvas
+
+
+def draw_explosion(parent, width, on_done):
+    height = 180
+    canvas = tk.Canvas(parent, width=width, height=height, bg="#330e09", highlightthickness=0)
+    canvas.pack(pady=4)
+    x, y = width / 2, 76
+
+    def frame(step):
+        canvas.delete("all")
+        radius = 10 + step * 4
+        for scale, color in ((1.2, "#9e2915"), (0.83, "#f17225"), (0.46, "#ffcc72")):
+            r = radius * scale
+            canvas.create_oval(x-r, y-r, x+r, y+r, fill=color, outline="")
+        for index in range(12):
+            angle = index * tau / 12
+            distance = radius * (1.26 + (index % 3) / 7)
+            dx, dy = cos(angle) * distance, sin(angle) * distance
+            canvas.create_line(x+dx*0.78, y+dy*0.78, x+dx, y+dy, fill="#ffcc72", width=3)
+        canvas.create_text(x, 147, text="EXPLOSION", fill="#fff1de",
+                           font=("TkDefaultFont", 18, "bold"))
+        if step < 17:
+            canvas.after(65, frame, step + 1)
+        else:
+            canvas.after(350, on_done)
+
+    frame(0)
