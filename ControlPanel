@@ -48,3 +48,44 @@ def draw_explosion(parent, width, on_done):
             canvas.after(350, on_done)
 
     frame(0)
+class PanelDiagram(tk.Canvas):
+    def __init__(self, parent, phase, weights, on_change, width=484, guided=True):
+        super().__init__(parent, width=width, height=112, bg=BACKGROUND, highlightthickness=0)
+        self.panel_width = width
+        self.phase = phase
+        self.guided = guided
+        self.weights = weights
+        self.on_change = on_change
+
+    def draw(self, bits, goal=None):
+        self.delete("all")
+        for index, (bit, weight) in enumerate(zip(bits, self.weights)):
+            cell = 480 / len(self.weights)
+            x = 2 + cell * (index + 0.5)
+            half = cell / 2 - 5
+            tag = f"position{index}"
+            self.create_rectangle(x - half, 3, x + half, 109, fill=SURFACE, outline=EDGE, tags=tag)
+            if goal is not None:
+                wanted = goal[index]
+                border = GREEN if wanted == bit else AMBER
+                self.itemconfigure(tag, outline=border)
+                self.text(x, 16, f"PLUG {index + 1}", TEXT, tag)
+                self.text(x, 31, "Goal: Out" if wanted else "Goal: In", MUTED, tag)
+                state = "Out" if bit else "In"
+                mark = "OK" if wanted == bit else "Fix"
+                self.text(x, 58, f"Now: {state}", TEXT, tag)
+                self.text(x, 85, mark, border, tag)
+                if self.on_change is not None:
+                    self.tag_bind(tag, "<Button-1>", lambda event, i=index: self.on_change(i))
+                continue
+            self.text(x, 18, f"{index + 1} / {weight}" if self.guided else str(index + 1), MUTED, tag)
+            if self.phase == 1:
+                state = self.switch(x, bit, tag)
+            else:
+                self.wire(x, bit, CABLE_COLORS[index], tag)
+                state = "OUT" if bit else "IN"
+            self.text(x, 95, f"{state} · {bit}", AMBER if bit else TEXT, tag)
+            if self.on_change is not None:
+                self.tag_bind(tag, "<Button-1>", lambda event, i=index: self.on_change(i))
+
+        self.scale("all", 0, 0, self.panel_width / 484, 1)
