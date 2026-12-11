@@ -89,3 +89,21 @@ class PanelDiagram(tk.Canvas):
                 self.tag_bind(tag, "<Button-1>", lambda event, i=index: self.on_change(i))
 
         self.scale("all", 0, 0, self.panel_width / 484, 1)
+
+    def text(self, x, y, value, color, tag):
+        self.create_text(x, y, text=value, fill=color, font=("TkDefaultFont", 9, "bold"), tags=tag)
+
+    def switch(self, x, bit, tag):
+        self.create_rectangle(x - 14, 31, x + 14, 78, outline=EDGE, width=2, tags=tag)
+        handle_y = 40 if bit else 69
+        color = GREEN if bit else MUTED
+        self.create_line(x, 54, x, handle_y, fill=color, width=5, tags=tag)
+        self.create_oval(x - 7, handle_y - 7, x + 7, handle_y + 7, fill=color, outline="", tags=tag)
+        return "UP" if bit else "DOWN"
+
+    def wire(self, x, bit, color, tag):
+        end = x + 8 if bit else x + 30
+        self.create_oval(x + 25, 60, x + 35, 70, outline=MUTED, width=2, tags=tag)
+        self.create_line(x - 32, 65, x - 32, 36, end, 36, end, 65,
+                         fill=color, width=4, joinstyle="round", tags=tag)
+        return "UNPLUGGED" if bit else "PLUGGED"
